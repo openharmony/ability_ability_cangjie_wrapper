@@ -68,8 +68,8 @@ foreign func FFICJWantAddEntity(want: WantHandle, entity: CString): Unit
     syscap: "SystemCapability.Ability.AbilityBase"
 ]
 public class Want {
-    private var elementName_: ElementName
-    private var paramJsonObj_: JsonObject
+    private var elementName_: ElementName = ElementName("", "")
+    private var paramJsonObj_: JsonObject = JsonObject()
 
     /**
      * Bundle name of the ability.
@@ -274,7 +274,6 @@ public class Want {
         parameters!: HashMap<String, WantValueType> = HashMap<String, WantValueType>(),
         fds!: HashMap<String, Int32> = HashMap<String, Int32>()
     ) {
-        this.elementName_ = ElementName(bundleName, abilityName, deviceId: deviceId, moduleName: moduleName)
         this.deviceId = deviceId
         this.bundleName = bundleName
         this.abilityName = abilityName
@@ -285,7 +284,6 @@ public class Want {
         this.entities = entities
         this.dataType = dataType
         this.parameters = parameters
-        this.paramJsonObj_ = mapToJsonObject(parameters)
         if (fds.size != 0) {
             throw BusinessException(ERROR_CODE_INNER, "Internal error.")
         }
@@ -309,11 +307,11 @@ public class Want {
             var unsafeEntities = FFIVectorString(entitiesHandle)
             var entitiesSize = unsafeEntities.getSize()
 
-            this.elementName_ = ElementName(params.elementName)
-            this.deviceId = elementName_.deviceId
-            this.bundleName = elementName_.bundleName
-            this.abilityName = elementName_.abilityName
-            this.moduleName = elementName_.moduleName
+            let elementName = ElementName(params.elementName)
+            this.deviceId = elementName.deviceId
+            this.bundleName = elementName.bundleName
+            this.abilityName = elementName.abilityName
+            this.moduleName = elementName.moduleName
             this.flags = params.flags
             this.uri = params.uri.toString()
             this.action = params.action.toString()
@@ -322,8 +320,8 @@ public class Want {
                 this.entities[i] = unsafeEntities.getElement(i)
             }
             this.dataType = params.dataType.toString()
-            this.paramJsonObj_ = jsonStringUnWrapper(params.parameters.toString())
-            this.parameters = mapFromJsonObject(paramJsonObj_)
+            let paramJsonObj = jsonStringUnWrapper(params.parameters.toString())
+            this.parameters = mapFromJsonObject(paramJsonObj)
             this.fds = HashMap<String, Int32>()
         } finally {
             unsafe { FFICJWantParamsDelete(paramsHandle) }
@@ -341,13 +339,16 @@ public class Want {
      */
     protected func createWantHandle(): WantHandle {
         var wantHandle: WantHandle = NULL_PTR
+        let elementName = ElementName(this.bundleName, this.abilityName,
+            deviceId: this.deviceId, moduleName: this.moduleName)
+        let paramJsonObj = mapToJsonObject(this.parameters)
         unsafe {
             try (unsafeUri = LibC.mallocCString(uri).asResource(), unsafeAction = LibC
                 .mallocCString(action)
                 .asResource(), unsafeType = LibC.mallocCString(dataType).asResource(), unsafeParameters = LibC
-                .mallocCString(jsonObjectWrapper(paramJsonObj_).toString())
+                .mallocCString(jsonObjectWrapper(paramJsonObj).toString())
                 .asResource()) {
-                let elementNameHandle = this.elementName_.createElementNameHandle()
+                let elementNameHandle = elementName.createElementNameHandle()
                 // Entities handled later.
                 let param = CJWantParams(elementNameHandle, flags, unsafeUri.value, unsafeAction.value,
                     VectorStringHandle(), unsafeType.value, unsafeParameters.value)
